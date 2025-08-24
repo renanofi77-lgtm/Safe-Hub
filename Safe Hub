@@ -1,0 +1,150 @@
+-- LocalScript (coloque em StarterPlayerScripts)
+
+local player = game.Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local hrp = character:WaitForChild("HumanoidRootPart")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+-- Criando a ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "FloatingPlatformGUI"
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- Criando o botão estiloso menor
+local button = Instance.new("TextButton")
+button.Size = UDim2.new(0, 120, 0, 40) -- menor
+button.Position = UDim2.new(1, -140, 0, 20) -- canto superior direito
+button.AnchorPoint = Vector2.new(0, 0)
+button.Text = "Ativar Plataforma"
+button.Font = Enum.Font.GothamBold
+button.TextScaled = true
+button.TextColor3 = Color3.fromRGB(255, 255, 255)
+button.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+button.AutoButtonColor = false
+button.Parent = screenGui
+
+-- Bordas arredondadas
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = button
+
+-- Sombra do botão
+local shadow = Instance.new("Frame")
+shadow.Size = button.Size
+shadow.Position = button.Position + UDim2.new(0, 3, 0, 3)
+shadow.BackgroundColor3 = Color3.fromRGB(0,0,0)
+shadow.BackgroundTransparency = 0.5
+shadow.ZIndex = button.ZIndex - 1
+shadow.Parent = screenGui
+local shadowCorner = Instance.new("UICorner")
+shadowCorner.CornerRadius = UDim.new(0, 10)
+shadowCorner.Parent = shadow
+
+-- Efeito hover
+button.MouseEnter:Connect(function()
+    button.BackgroundColor3 = Color3.fromRGB(0, 200, 255)
+end)
+button.MouseLeave:Connect(function()
+    button.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+end)
+
+-- Variáveis para arrastar
+local dragging = false
+local dragInput, mousePos, framePos
+
+button.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        mousePos = input.Position
+        framePos = button.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+button.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement then
+        dragInput = input
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        local delta = input.Position - mousePos
+        button.Position = UDim2.new(framePos.X.Scale, framePos.X.Offset + delta.X, framePos.Y.Scale, framePos.Y.Offset + delta.Y)
+        shadow.Position = button.Position + UDim2.new(0, 3, 0, 3)
+    end
+end)
+
+-- Criar a plataforma
+local platform
+local platformActive = false
+local platformSpeed = 0.5 -- aumentei a velocidade da plataforma
+local colorChangeSpeed = 0.02 -- velocidade da mudança de cor
+
+local function createPlatform()
+    platform = Instance.new("Part")
+    platform.Size = Vector3.new(6, 1, 6)
+    platform.Anchored = true
+    platform.CanCollide = true
+    platform.Position = hrp.Position - Vector3.new(0, 3, 0)
+    platform.Material = Enum.Material.Neon
+    platform.Color = Color3.fromRGB(255, 85, 170)
+    platform.Parent = workspace
+end
+
+-- Função para atualizar posição e cor
+local hue = 0
+local function updatePlatform()
+    if platform and hrp then
+        -- Segue o pé do personagem sem bugar quando estiver segurando ferramentas
+        local targetPosition = hrp.Position - Vector3.new(0, 3, 0)
+        platform.Position = platform.Position:Lerp(targetPosition + Vector3.new(0, platformSpeed, 0), 0.2)
+
+        -- Muda a cor gradualmente
+        hue = (hue + colorChangeSpeed) % 1
+        platform.Color = Color3.fromHSV(hue, 1, 1)
+    end
+end
+
+-- Tween para efeito de pulsar no botão
+local tweenInfo = TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+local tweenActive = TweenService:Create(button, tweenInfo, {BackgroundColor3 = Color3.fromRGB(0, 255, 255)})
+
+RunService.RenderStepped:Connect(function()
+    if platformActive then
+        if not platform then
+            createPlatform()
+        end
+        updatePlatform()
+        if tweenActive.PlaybackState ~= Enum.PlaybackState.Playing then
+            tweenActive:Play()
+        end
+    else
+        if platform then
+            platform:Destroy()
+            platform = nil
+        end
+        if tweenActive.PlaybackState == Enum.PlaybackState.Playing then
+            tweenActive:Cancel()
+            button.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+        end
+    end
+end)
+
+-- Alternar ativar/desativar
+button.MouseButton1Click:Connect(function()
+    platformActive = not platformActive
+    button.Text = platformActive and "Desativar Plataforma" or "Ativar Plataforma"
+end)
+
+-- Atualiza o character caso ele morra e respawn
+player.CharacterAdded:Connect(function(char)
+    character = char
+    hrp = char:WaitForChild("HumanoidRootPart")
+end)
